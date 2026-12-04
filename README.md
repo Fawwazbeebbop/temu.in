@@ -1,6 +1,6 @@
 # Temu.in
 Repostory ini adalah untuk tugas besar Cloud Computing and Distributed System
-Group 8:
+\n Group 8:
 1. Fawwaz Maulana - 103012580040
 2. M.Bintang Rayhan Fahrezy - 103012580052
 3. Ida Bagus Pranandia Tantra - 103012580037
