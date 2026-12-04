@@ -1,0 +1,73 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: temuin-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${DB_NAME:-temuin_db}
+      MYSQL_USER: ${DB_USERNAME:-temuin}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-temuin123}
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - temuin-net
+
+  adminer:
+    image: adminer:latest
+    container_name: temuin-adminer
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${ADMINER_PORT:-8080}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    networks:
+      - temuin-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: temuin-backend
+    profiles:
+      - full
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-temuin}
+      DB_PASSWORD: ${DB_PASSWORD:-temuin123}
+      DB_NAME: ${DB_NAME:-temuin_db}
+      JWT_SECRET: ${JWT_SECRET:-temuin-super-secret-jwt-key-change-in-prod}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      UPLOAD_DIR: ./uploads
+    volumes:
+      - uploads-data:/app/uploads
+    networks:
+      - temuin-net
+
+volumes:
+  mysql-data:
+  uploads-data:
+
+networks:
+  temuin-net:
+    driver: bridge
