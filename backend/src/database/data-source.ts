@@ -15,6 +15,9 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USERNAME || 'temuin',
   password: process.env.DB_PASSWORD ?? 'temuin123',
   database: process.env.DB_NAME || 'temuin_db',
+  extra: {
+    allowPublicKeyRetrieval: true,
+  },
   entities: [User, Category, Item, Claim],
   migrations: [InitialSchema1700000000000],
   synchronize: false,

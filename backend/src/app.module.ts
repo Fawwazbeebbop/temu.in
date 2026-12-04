@@ -29,6 +29,9 @@ import { Claim } from './claims/entities/claim.entity';
         username: configService.get<string>('DB_USERNAME', 'temuin'),
         password: configService.get<string>('DB_PASSWORD', 'temuin123'),
         database: configService.get<string>('DB_NAME', 'temuin_db'),
+        extra: {
+          allowPublicKeyRetrieval: true,
+        },
         entities: [User, Category, Item, Claim],
         synchronize: false,
       }),
