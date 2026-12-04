@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { PageLoadingSkeleton } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 
 export function ProtectedRoute() {
@@ -6,7 +7,7 @@ export function ProtectedRoute() {
   const location = useLocation();
 
   if (isLoading) {
-    return <p>Memuat sesi...</p>;
+    return <PageLoadingSkeleton />;
   }
 
   if (!user) {

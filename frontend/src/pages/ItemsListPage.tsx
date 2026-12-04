@@ -1,86 +1,60 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { getCategories } from '../api/categories';
-import { getItems } from '../api/items';
-import type { Category, Item, ItemType } from '../types';
+import { ItemCatalogGrid } from '../components/ItemCatalogGrid';
+import { ItemFilterBar } from '../components/ItemFilterBar';
+import { useItemCatalog } from '../hooks/useItemCatalog';
+import styles from '../styles/ItemsListPage.module.css';
 
-/**
- * TODO (UI Figma — "Temu.in — Cari Barang / Desktop"):
- * Terapkan search bar, filter status & kategori, serta grid kartu barang.
- */
+const ITEMS_LIMIT = 24;
+
 export function ItemsListPage() {
-  const [items, setItems] = useState<Item[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [q, setQ] = useState('');
-  const [type, setType] = useState<ItemType | ''>('');
-  const [categoryId, setCategoryId] = useState<number | ''>('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    void getCategories()
-      .then(setCategories)
-      .catch(() => setCategories([]));
-  }, []);
-
-  useEffect(() => {
-    setLoading(true);
-    void getItems({ q, type, categoryId, limit: 24, sort: 'newest' })
-      .then((res) => setItems(res.data))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-  }, [q, type, categoryId]);
+  const {
+    items,
+    categories,
+    q,
+    setQ,
+    type,
+    setType,
+    categoryId,
+    setCategoryId,
+    loading,
+    hasError,
+    hasActiveFilters,
+    resetFilters,
+    retry,
+  } = useItemCatalog(ITEMS_LIMIT);
 
   return (
-    <section>
-      <h1>Cari Barang</h1>
-      <p>Temukan laporan barang hilang dan ditemukan.</p>
+    <section className={styles.page} aria-labelledby="items-list-heading">
+      <header className={styles.header}>
+        <h1 id="items-list-heading" className={styles.title}>
+          Cari Barang
+        </h1>
+        <p className={styles.subtitle}>
+          Temukan laporan barang hilang dan ditemukan.
+        </p>
+      </header>
 
-      <div>
-        <input
-          type="search"
-          placeholder="Cari nama barang, kategori, atau lokasi..."
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />{' '}
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value as ItemType | '')}
-        >
-          <option value="">Semua status</option>
-          <option value="LOST">Hilang</option>
-          <option value="FOUND">Ditemukan</option>
-        </select>{' '}
-        <select
-          value={categoryId}
-          onChange={(e) =>
-            setCategoryId(e.target.value ? Number(e.target.value) : '')
-          }
-        >
-          <option value="">Semua kategori</option>
-          {categories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <ItemFilterBar
+        query={q}
+        onQueryChange={setQ}
+        type={type}
+        onTypeChange={setType}
+        categoryId={categoryId}
+        onCategoryChange={setCategoryId}
+        categories={categories}
+      />
 
-      {loading ? (
-        <p>Memuat daftar barang...</p>
-      ) : items.length === 0 ? (
-        <p>Tidak ada barang yang ditemukan.</p>
-      ) : (
-        <ul>
-          {items.map((item) => (
-            <li key={item.id}>
-              <strong>[{item.type === 'FOUND' ? 'Ditemukan' : 'Hilang'}]</strong>{' '}
-              {item.name} — {item.category?.name} · {item.location} (
-              {item.eventDate}){' '}
-              <Link to={`/items/${item.id}`}>Lihat Detail →</Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ItemCatalogGrid
+        items={items}
+        loading={loading}
+        hasError={hasError}
+        hasActiveFilters={hasActiveFilters}
+        skeletonCount={6}
+        errorTitle="Gagal memuat daftar barang"
+        emptyTitle="Tidak ada barang yang ditemukan"
+        emptyDescription="Belum ada laporan barang hilang atau ditemukan saat ini."
+        onRetry={retry}
+        onResetFilters={resetFilters}
+      />
     </section>
   );
 }
