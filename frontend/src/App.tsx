@@ -1,10 +1,13 @@
 import { AuthProvider } from './context/AuthContext';
+import { ModalProvider } from './context/ModalContext';
 import { AppRouter } from './routes/AppRouter';
 
 export default function App() {
   return (
     <AuthProvider>
-      <AppRouter />
+      <ModalProvider>
+        <AppRouter />
+      </ModalProvider>
     </AuthProvider>
   );
 }

@@ -1,29 +1,65 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthCard } from '../components/AuthCard';
+import { FieldError } from '../components/FieldError';
 import { useAuth } from '../context/AuthContext';
+import { useModal } from '../context/ModalContext';
+import { validateEmail, validateRequired } from '../utils/validation';
 import styles from '../styles/AuthPage.module.css';
+
+interface RegisterErrors {
+  name?: string;
+  email?: string;
+  password?: string;
+}
 
 export function RegisterPage() {
   const { register } = useAuth();
+  const { showSuccess, showError } = useModal();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<RegisterErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const passwordRequired = validateRequired(password, 'Password');
+    const passwordError =
+      passwordRequired ??
+      (password.length < 6 ? 'Password minimal 6 karakter.' : undefined);
+
+    const nextErrors: RegisterErrors = {
+      name: validateRequired(name, 'Nama lengkap'),
+      email: validateEmail(email),
+      password: passwordError,
+    };
+
+    if (nextErrors.name || nextErrors.email || nextErrors.password) {
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    setFieldErrors({});
     setError(null);
     setIsSubmitting(true);
     try {
-      await register({ name, email, password });
+      await register({ name: name.trim(), email: email.trim(), password });
       navigate('/', { replace: true });
+      showSuccess({
+        title: 'Akun Berhasil Dibuat',
+        message: 'Selamat datang di temu.in! Anda sudah masuk.',
+      });
     } catch {
-      setError(
-        'Gagal mendaftar. Pastikan email belum terdaftar dan password min. 6 karakter.',
-      );
+      const msg =
+        'Gagal mendaftar. Pastikan email belum terdaftar dan password min. 6 karakter.';
+      setError(msg);
+      showError({
+        title: 'Pendaftaran Gagal',
+        message: msg,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -50,13 +86,23 @@ export function RegisterPage() {
         <input
           id="register-name"
           type="text"
-          required
           autoComplete="name"
-          className={styles.input}
+          aria-invalid={Boolean(fieldErrors.name) || undefined}
+          className={
+            fieldErrors.name
+              ? `${styles.input} ${styles.inputError}`
+              : styles.input
+          }
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (fieldErrors.name) {
+              setFieldErrors((prev) => ({ ...prev, name: undefined }));
+            }
+          }}
           placeholder="Masukkan nama lengkap"
         />
+        <FieldError message={fieldErrors.name} />
       </div>
 
       <div className={styles.field}>
@@ -66,13 +112,23 @@ export function RegisterPage() {
         <input
           id="register-email"
           type="email"
-          required
           autoComplete="email"
-          className={styles.input}
+          aria-invalid={Boolean(fieldErrors.email) || undefined}
+          className={
+            fieldErrors.email
+              ? `${styles.input} ${styles.inputError}`
+              : styles.input
+          }
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (fieldErrors.email) {
+              setFieldErrors((prev) => ({ ...prev, email: undefined }));
+            }
+          }}
           placeholder="Masukkan email"
         />
+        <FieldError message={fieldErrors.email} />
       </div>
 
       <div className={styles.field}>
@@ -82,14 +138,23 @@ export function RegisterPage() {
         <input
           id="register-password"
           type="password"
-          required
-          minLength={6}
           autoComplete="new-password"
-          className={styles.input}
+          aria-invalid={Boolean(fieldErrors.password) || undefined}
+          className={
+            fieldErrors.password
+              ? `${styles.input} ${styles.inputError}`
+              : styles.input
+          }
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (fieldErrors.password) {
+              setFieldErrors((prev) => ({ ...prev, password: undefined }));
+            }
+          }}
           placeholder="Masukkan password"
         />
+        <FieldError message={fieldErrors.password} />
       </div>
     </AuthCard>
   );

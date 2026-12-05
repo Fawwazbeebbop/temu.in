@@ -10,6 +10,7 @@ frontend/dist/
 
 # Environment variables
 .env
+.env.example
 .env.local
 .env.*.local
 backend/.env

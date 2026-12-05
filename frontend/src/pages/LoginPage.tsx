@@ -1,15 +1,25 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthCard } from '../components/AuthCard';
+import { FieldError } from '../components/FieldError';
 import { useAuth } from '../context/AuthContext';
+import { useModal } from '../context/ModalContext';
+import { validateEmail, validateRequired } from '../utils/validation';
 import styles from '../styles/AuthPage.module.css';
+
+interface LoginErrors {
+  email?: string;
+  password?: string;
+}
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { showError } = useModal();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<LoginErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -19,13 +29,29 @@ export function LoginPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const nextErrors: LoginErrors = {
+      email: validateEmail(email),
+      password: validateRequired(password, 'Password'),
+    };
+
+    if (nextErrors.email || nextErrors.password) {
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    setFieldErrors({});
     setError(null);
     setIsSubmitting(true);
     try {
-      await login({ email, password });
+      await login({ email: email.trim(), password });
       navigate(from, { replace: true });
     } catch {
-      setError('Email atau password salah.');
+      const msg = 'Email atau password salah.';
+      setError(msg);
+      showError({
+        title: 'Gagal Masuk',
+        message: msg,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -52,13 +78,23 @@ export function LoginPage() {
         <input
           id="login-email"
           type="email"
-          required
           autoComplete="email"
-          className={styles.input}
+          aria-invalid={Boolean(fieldErrors.email) || undefined}
+          className={
+            fieldErrors.email
+              ? `${styles.input} ${styles.inputError}`
+              : styles.input
+          }
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (fieldErrors.email) {
+              setFieldErrors((prev) => ({ ...prev, email: undefined }));
+            }
+          }}
           placeholder="Masukkan email"
         />
+        <FieldError message={fieldErrors.email} />
       </div>
 
       <div className={styles.field}>
@@ -68,13 +104,23 @@ export function LoginPage() {
         <input
           id="login-password"
           type="password"
-          required
           autoComplete="current-password"
-          className={styles.input}
+          aria-invalid={Boolean(fieldErrors.password) || undefined}
+          className={
+            fieldErrors.password
+              ? `${styles.input} ${styles.inputError}`
+              : styles.input
+          }
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (fieldErrors.password) {
+              setFieldErrors((prev) => ({ ...prev, password: undefined }));
+            }
+          }}
           placeholder="Masukkan password"
         />
+        <FieldError message={fieldErrors.password} />
       </div>
     </AuthCard>
   );

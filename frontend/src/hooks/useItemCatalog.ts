@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getCategories } from '../api/categories';
 import { getItems } from '../api/items';
+import { useModal } from '../context/ModalContext';
 import type { Category, Item, ItemType } from '../types';
 
 const SEARCH_DEBOUNCE_MS = 250;
 
 export function useItemCatalog(limit: number) {
+  const { showError } = useModal();
   const [items, setItems] = useState<Item[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [q, setQ] = useState('');
@@ -15,6 +17,10 @@ export function useItemCatalog(limit: number) {
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
+
+  const retry = useCallback(() => {
+    setRetryTick((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -58,6 +64,12 @@ export function useItemCatalog(limit: number) {
         if (!cancelled) {
           setHasError(true);
           setItems([]);
+          showError({
+            title: 'Gagal Memuat Data',
+            message:
+              'Daftar laporan tidak dapat dimuat. Periksa koneksi server lalu coba lagi.',
+            onRetry: retry,
+          });
         }
       })
       .finally(() => {
@@ -69,7 +81,7 @@ export function useItemCatalog(limit: number) {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, type, categoryId, limit, retryTick]);
+  }, [debouncedQ, type, categoryId, limit, retryTick, retry, showError]);
 
   const hasActiveFilters = Boolean(q || type || categoryId);
 
@@ -78,10 +90,6 @@ export function useItemCatalog(limit: number) {
     setDebouncedQ('');
     setType('');
     setCategoryId('');
-  }
-
-  function retry() {
-    setRetryTick((prev) => prev + 1);
   }
 
   return {

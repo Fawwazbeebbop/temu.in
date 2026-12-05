@@ -5,18 +5,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { NAV_ITEMS, resolveActiveNavPath } from '../utils/navigation';
 import { BrandMark } from './BrandMark';
 import styles from '../styles/Layout.module.css';
-
-const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/items', label: 'Cari Barang', end: false },
-  { to: '/my-reports', label: 'Laporan Saya', end: false },
-  { to: '/claims', label: 'Klaim', end: false },
-  { to: '/profile', label: 'Profil', end: false },
-] as const;
 
 interface IndicatorMetrics {
   left: number;
@@ -41,12 +34,7 @@ export function Layout() {
     visible: false,
   });
 
-  const activePath = NAV_ITEMS.find((item) =>
-    item.end
-      ? location.pathname === item.to
-      : location.pathname === item.to ||
-        location.pathname.startsWith(`${item.to}/`),
-  )?.to;
+  const activePath = resolveActiveNavPath(location.pathname, location.state);
 
   const updateIndicator = useCallback(() => {
     if (!activePath) {
@@ -90,9 +78,8 @@ export function Layout() {
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <div className={styles.leftGroup}>
-            <Link to="/" className={styles.brand}>
-              <BrandMark size={24} />
-              <span>temu.in</span>
+            <Link to="/" className={styles.brand} aria-label="temu.in Dashboard">
+              <BrandMark height={34} />
             </Link>
 
             <nav ref={navRef} className={styles.nav} aria-label="Navigasi utama">
@@ -106,23 +93,27 @@ export function Layout() {
                   transform: `translate3d(${indicator.left}px, ${indicator.top}px, 0)`,
                 }}
               />
-              {NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  ref={(el) => {
-                    linkRefs.current[item.to] = el;
-                  }}
-                  className={({ isActive }) =>
-                    isActive
-                      ? `${styles.navLink} ${styles.navLinkActive}`
-                      : styles.navLink
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
+              {NAV_ITEMS.map((item) => {
+                const isActive = activePath === item.to;
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    data-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    ref={(el) => {
+                      linkRefs.current[item.to] = el;
+                    }}
+                    className={
+                      isActive
+                        ? `${styles.navLink} ${styles.navLinkActive}`
+                        : styles.navLink
+                    }
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
             </nav>
           </div>
 

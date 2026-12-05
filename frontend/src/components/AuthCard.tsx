@@ -36,8 +36,7 @@ export function AuthCard({
     <section className={styles.wrapper} aria-labelledby={headingId}>
       <div className={styles.card}>
         <div className={styles.brand}>
-          <BrandMark size={24} />
-          <span>temu.in</span>
+          <BrandMark height={36} />
         </div>
 
         <h1 id={headingId} className={styles.title}>
@@ -51,7 +50,7 @@ export function AuthCard({
           </p>
         )}
 
-        <form className={styles.form} onSubmit={onSubmit}>
+        <form className={styles.form} onSubmit={onSubmit} noValidate>
           {children}
 
           <button

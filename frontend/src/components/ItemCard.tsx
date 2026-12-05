@@ -2,46 +2,12 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { resolveAssetUrl } from '../api/client';
 import type { Item } from '../types';
+import { formatEventDate } from '../utils/date';
+import { ImagePlaceholder } from './ImagePlaceholder';
 import styles from '../styles/ItemCard.module.css';
 
 export interface ItemCardProps {
   item: Item;
-}
-
-function formatEventDate(value: string): string {
-  if (!value) return '-';
-  // Backend may return ISO datetime or YYYY-MM-DD
-  return value.length >= 10 ? value.slice(0, 10) : value;
-}
-
-function PlaceholderIcon() {
-  return (
-    <svg
-      width="28"
-      height="28"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect
-        x="3"
-        y="5"
-        width="18"
-        height="14"
-        rx="2.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-      />
-      <circle cx="8.5" cy="10" r="1.5" fill="currentColor" />
-      <path
-        d="M5 17L10 12.5L13.5 15.5L16.5 13L19 17"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 export function ItemCard({ item }: ItemCardProps) {
@@ -61,10 +27,7 @@ export function ItemCard({ item }: ItemCardProps) {
             onError={() => setImageFailed(true)}
           />
         ) : (
-          <div className={styles.placeholder}>
-            <PlaceholderIcon />
-            <span>Tanpa Foto</span>
-          </div>
+          <ImagePlaceholder className={styles.placeholder} />
         )}
 
         <span

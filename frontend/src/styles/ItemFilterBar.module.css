@@ -2,11 +2,13 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
+  max-width: 100%;
 }
 
 .searchInput {
-  flex: 1;
-  min-width: 220px;
+  flex: 1 1 220px;
+  min-width: 0;
   height: 44px;
   padding: 0 16px;
   border-radius: var(--radius-md);
@@ -27,39 +29,10 @@
   box-shadow: 0 0 0 3px var(--color-surface-accent);
 }
 
-.selectWrapper {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.select {
-  appearance: none;
-  height: 44px;
-  min-width: 152px;
-  padding: 0 38px 0 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  background-color: var(--color-white);
-  color: var(--color-text-secondary);
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.select:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-surface-accent);
-}
-
-.chevron {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--color-text-muted);
+.dropdownSlot {
+  flex: 0 0 168px;
+  width: 168px;
+  max-width: 100%;
 }
 
 @media (max-width: 720px) {
@@ -68,7 +41,8 @@
     align-items: stretch;
   }
 
-  .select {
+  .dropdownSlot {
+    flex: 1 1 auto;
     width: 100%;
   }
 }

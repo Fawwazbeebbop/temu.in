@@ -1,4 +1,5 @@
 import type { Category, ItemType } from '../types';
+import { Dropdown, type DropdownOption } from './Dropdown';
 import styles from '../styles/ItemFilterBar.module.css';
 
 export interface ItemFilterBarProps {
@@ -11,26 +12,11 @@ export interface ItemFilterBarProps {
   categories: Category[];
 }
 
-function ChevronDownIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      className={styles.chevron}
-      aria-hidden="true"
-    >
-      <path
-        d="M4 6L8 10L12 6"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+const STATUS_OPTIONS: DropdownOption<ItemType | ''>[] = [
+  { value: '', label: 'Semua status' },
+  { value: 'LOST', label: 'Hilang' },
+  { value: 'FOUND', label: 'Ditemukan' },
+];
 
 export function ItemFilterBar({
   query,
@@ -41,6 +27,14 @@ export function ItemFilterBar({
   onCategoryChange,
   categories,
 }: ItemFilterBarProps) {
+  const categoryOptions: DropdownOption[] = [
+    { value: '', label: 'Semua kategori' },
+    ...categories.map((cat) => ({
+      value: String(cat.id),
+      label: cat.name,
+    })),
+  ];
+
   return (
     <div className={styles.filterBar} role="search">
       <input
@@ -52,37 +46,22 @@ export function ItemFilterBar({
         onChange={(e) => onQueryChange(e.target.value)}
       />
 
-      <div className={styles.selectWrapper}>
-        <select
-          className={styles.select}
-          aria-label="Filter status barang"
+      <div className={styles.dropdownSlot}>
+        <Dropdown
+          ariaLabel="Filter status barang"
           value={type}
-          onChange={(e) => onTypeChange(e.target.value as ItemType | '')}
-        >
-          <option value="">Semua status</option>
-          <option value="LOST">Hilang</option>
-          <option value="FOUND">Ditemukan</option>
-        </select>
-        <ChevronDownIcon />
+          onChange={onTypeChange}
+          options={STATUS_OPTIONS}
+        />
       </div>
 
-      <div className={styles.selectWrapper}>
-        <select
-          className={styles.select}
-          aria-label="Filter kategori barang"
-          value={categoryId}
-          onChange={(e) =>
-            onCategoryChange(e.target.value ? Number(e.target.value) : '')
-          }
-        >
-          <option value="">Semua kategori</option>
-          {categories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {cat.name}
-            </option>
-          ))}
-        </select>
-        <ChevronDownIcon />
+      <div className={styles.dropdownSlot}>
+        <Dropdown
+          ariaLabel="Filter kategori barang"
+          value={categoryId === '' ? '' : String(categoryId)}
+          onChange={(val) => onCategoryChange(val ? Number(val) : '')}
+          options={categoryOptions}
+        />
       </div>
     </div>
   );

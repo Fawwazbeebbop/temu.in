@@ -1,109 +1,256 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   approveClaim,
   getIncomingClaims,
   getMyClaims,
   rejectClaim,
 } from '../api/claims';
+import { Skeleton } from '../components/Skeleton';
+import { useModal } from '../context/ModalContext';
 import type { Claim } from '../types';
+import styles from '../styles/ClaimsPage.module.css';
 
-const STATUS_LABEL: Record<Claim['status'], string> = {
-  PENDING: 'Diproses',
-  APPROVED: 'Disetujui',
-  REJECTED: 'Ditolak',
+const STATUS_CONFIG: Record<
+  Claim['status'],
+  { label: string; badgeClass: string }
+> = {
+  PENDING: { label: 'Diproses', badgeClass: styles.badgePending },
+  APPROVED: { label: 'Disetujui', badgeClass: styles.badgeApproved },
+  REJECTED: { label: 'Ditolak', badgeClass: styles.badgeRejected },
 };
 
-/**
- * TODO (UI Figma — "Temu.in — Klaim Barang / Desktop"):
- * Tampilkan seksi "Klaim yang diajukan" & seksi "Klaim masuk" lengkap dengan badge
- * Diproses/Disetujui/Ditolak serta tombol Setujui & Tolak.
- */
+function ClaimsSkeleton() {
+  return (
+    <div className={styles.skeletonSection} aria-busy="true" aria-label="Memuat klaim">
+      <Skeleton width={170} height={18} borderRadius={6} />
+      <Skeleton width={220} height={14} borderRadius={6} />
+      <div className={styles.skeletonRow}>
+        <div className={styles.skeletonLeft}>
+          <Skeleton width={150} height={16} borderRadius={4} />
+          <Skeleton width={76} height={22} borderRadius={9999} />
+          <Skeleton width="65%" height={14} borderRadius={4} />
+        </div>
+        <div className={styles.skeletonActions}>
+          <Skeleton width={72} height={34} borderRadius={8} />
+          <Skeleton width={64} height={34} borderRadius={8} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ClaimRowProps {
+  claim: Claim;
+  showClaimant?: boolean;
+  actions?: ReactNode;
+}
+
+function ClaimRow({ claim, showClaimant = false, actions }: ClaimRowProps) {
+  const statusInfo = STATUS_CONFIG[claim.status];
+
+  return (
+    <li className={styles.row}>
+      <div className={styles.rowInfo}>
+        <div className={styles.itemHeading}>
+          <h3 className={styles.itemName}>{claim.item?.name ?? 'Barang'}</h3>
+          {showClaimant && claim.claimant?.name && (
+            <span className={styles.claimant}>oleh {claim.claimant.name}</span>
+          )}
+        </div>
+
+        <span className={`${styles.badge} ${statusInfo.badgeClass}`}>
+          {statusInfo.label}
+        </span>
+
+        <p className={styles.proofText}>{claim.proofDescription}</p>
+      </div>
+
+      {actions && <div className={styles.rowActions}>{actions}</div>}
+    </li>
+  );
+}
+
 export function ClaimsPage() {
+  const { showSuccess, showError } = useModal();
   const [myClaims, setMyClaims] = useState<Claim[]>([]);
   const [incomingClaims, setIncomingClaims] = useState<Claim[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
+  const [processingId, setProcessingId] = useState<number | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  const loadAll = useCallback(() => {
-    setLoading(true);
-    void Promise.all([getMyClaims(), getIncomingClaims()])
-      .then(([mine, incoming]) => {
-        setMyClaims(mine);
-        setIncomingClaims(incoming);
-      })
-      .finally(() => setLoading(false));
+  const reloadAll = useCallback(() => {
+    setReloadTick((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    let cancelled = false;
+    setLoading(true);
+    setHasError(false);
 
-  async function handleApprove(claimId: number) {
-    await approveClaim(claimId);
-    loadAll();
-  }
+    void Promise.all([getMyClaims(), getIncomingClaims()])
+      .then(([mine, incoming]) => {
+        if (!cancelled) {
+          setMyClaims(mine);
+          setIncomingClaims(incoming);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHasError(true);
+          setMyClaims([]);
+          setIncomingClaims([]);
+          showError({
+            title: 'Gagal Memuat Klaim',
+            message: 'Daftar klaim tidak dapat dimuat. Periksa koneksi server.',
+            onRetry: reloadAll,
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
 
-  async function handleReject(claimId: number) {
-    await rejectClaim(claimId);
-    loadAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadTick, reloadAll, showError]);
+
+  async function handleDecision(claimId: number, action: 'approve' | 'reject') {
+    setProcessingId(claimId);
+    try {
+      if (action === 'approve') {
+        await approveClaim(claimId);
+        showSuccess({
+          title: 'Klaim Disetujui',
+          message: 'Status klaim berhasil diperbarui menjadi Disetujui.',
+        });
+      } else {
+        await rejectClaim(claimId);
+        showSuccess({
+          title: 'Klaim Ditolak',
+          message: 'Status klaim berhasil diperbarui menjadi Ditolak.',
+        });
+      }
+      reloadAll();
+    } catch {
+      showError({
+        title:
+          action === 'approve'
+            ? 'Gagal Menyetujui Klaim'
+            : 'Gagal Menolak Klaim',
+        message: 'Terjadi kendala saat memproses klaim. Silakan coba lagi.',
+      });
+    } finally {
+      setProcessingId(null);
+    }
   }
 
   return (
-    <section>
-      <h1>Klaim Barang</h1>
-      <p>Pantau pengajuan dan kelola klaim terhadap laporan Anda.</p>
+    <section className={styles.page} aria-labelledby="claims-page-heading">
+      <header className={styles.header}>
+        <h1 id="claims-page-heading" className={styles.title}>
+          Klaim Barang
+        </h1>
+        <p className={styles.subtitle}>
+          Pantau pengajuan dan kelola klaim terhadap laporan Anda.
+        </p>
+      </header>
 
-      {loading ? (
-        <p>Memuat klaim...</p>
-      ) : (
-        <>
-          <h2>Klaim yang diajukan</h2>
-          {myClaims.length === 0 ? (
-            <p>Belum ada klaim yang diajukan.</p>
-          ) : (
-            <ul>
-              {myClaims.map((claim) => (
-                <li key={claim.id}>
-                  <strong>{claim.item?.name}</strong> —{' '}
-                  <span>[{STATUS_LABEL[claim.status]}]</span>:{' '}
-                  {claim.proofDescription}
-                </li>
-              ))}
-            </ul>
-          )}
+      <div className={styles.card}>
+        {loading ? (
+          <ClaimsSkeleton />
+        ) : hasError ? (
+          <div className={styles.stateBox} role="alert">
+            <p className={styles.stateTitle}>Gagal memuat daftar klaim</p>
+            <p className={styles.stateDescription}>
+              Periksa koneksi server lalu coba muat ulang.
+            </p>
+            <button
+              type="button"
+              onClick={reloadAll}
+              className={styles.retryButton}
+            >
+              Coba Lagi
+            </button>
+          </div>
+        ) : (
+          <>
+            <section className={styles.section} aria-labelledby="my-claims-heading">
+              <h2 id="my-claims-heading" className={styles.sectionTitle}>
+                Klaim yang diajukan
+              </h2>
+              {myClaims.length === 0 ? (
+                <p className={styles.emptyText}>
+                  Belum ada klaim yang diajukan.
+                </p>
+              ) : (
+                <ul className={styles.list}>
+                  {myClaims.map((claim) => (
+                    <ClaimRow key={claim.id} claim={claim} />
+                  ))}
+                </ul>
+              )}
+            </section>
 
-          <h2>Klaim masuk</h2>
-          {incomingClaims.length === 0 ? (
-            <p>Belum ada klaim masuk terhadap laporan Anda.</p>
-          ) : (
-            <ul>
-              {incomingClaims.map((claim) => (
-                <li key={claim.id}>
-                  <strong>{claim.item?.name}</strong> (oleh{' '}
-                  {claim.claimant?.name}) —{' '}
-                  <span>[{STATUS_LABEL[claim.status]}]</span>:{' '}
-                  {claim.proofDescription}{' '}
-                  {claim.status === 'PENDING' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => void handleApprove(claim.id)}
-                      >
-                        Setujui
-                      </button>{' '}
-                      <button
-                        type="button"
-                        onClick={() => void handleReject(claim.id)}
-                      >
-                        Tolak
-                      </button>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
+            <section
+              className={styles.section}
+              aria-labelledby="incoming-claims-heading"
+            >
+              <h2 id="incoming-claims-heading" className={styles.sectionTitle}>
+                Klaim masuk
+              </h2>
+              {incomingClaims.length === 0 ? (
+                <p className={styles.emptyText}>
+                  Belum ada klaim masuk terhadap laporan Anda.
+                </p>
+              ) : (
+                <ul className={styles.list}>
+                  {incomingClaims.map((claim) => {
+                    const isProcessing = processingId === claim.id;
+
+                    return (
+                      <ClaimRow
+                        key={claim.id}
+                        claim={claim}
+                        showClaimant
+                        actions={
+                          claim.status === 'PENDING' ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isProcessing}
+                                onClick={() =>
+                                  void handleDecision(claim.id, 'approve')
+                                }
+                                className={styles.btnApprove}
+                              >
+                                {isProcessing ? 'Memproses...' : 'Setujui'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isProcessing}
+                                onClick={() =>
+                                  void handleDecision(claim.id, 'reject')
+                                }
+                                className={styles.btnReject}
+                              >
+                                Tolak
+                              </button>
+                            </>
+                          ) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </div>
     </section>
   );
 }
