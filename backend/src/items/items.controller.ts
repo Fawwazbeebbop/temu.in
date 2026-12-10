@@ -19,14 +19,18 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { ItemsService } from './items.service';
-import { CreateItemDto, QueryItemsDto, UpdateItemDto } from './dto/item.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import {
   CurrentUser,
   JwtUserPayload,
 } from '../common/decorators/current-user.decorator';
-import { itemImageMulterOptions } from '../common/utils/multer.config';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import {
+  assertValidUploadedImage,
+  deleteUploadedFileSafe,
+  itemImageMulterOptions,
+} from '../common/utils/multer.config';
+import { CreateItemDto, QueryItemsDto, UpdateItemDto } from './dto/item.dto';
+import { ItemsService } from './items.service';
 
 @ApiTags('Items')
 @Controller('items')
@@ -66,12 +70,18 @@ export class ItemsController {
   @ApiOperation({
     summary: 'Buat laporan barang hilang/ditemukan (+ foto opsional)',
   })
-  create(
+  async create(
     @CurrentUser() user: JwtUserPayload,
     @Body() dto: CreateItemDto,
     @UploadedFile() file?: Express.Multer.File,
   ) {
-    return this.itemsService.create(user.id, dto, file?.filename);
+    assertValidUploadedImage(file);
+    try {
+      return await this.itemsService.create(user.id, dto, file?.filename);
+    } catch (error) {
+      deleteUploadedFileSafe(file?.path);
+      throw error;
+    }
   }
 
   @Patch(':id')
@@ -80,13 +90,19 @@ export class ItemsController {
   @ApiConsumes('multipart/form-data', 'application/json')
   @UseInterceptors(FileInterceptor('image', itemImageMulterOptions))
   @ApiOperation({ summary: 'Edit laporan barang (hanya pelapor/admin)' })
-  update(
+  async update(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: JwtUserPayload,
     @Body() dto: UpdateItemDto,
     @UploadedFile() file?: Express.Multer.File,
   ) {
-    return this.itemsService.update(id, user, dto, file?.filename);
+    assertValidUploadedImage(file);
+    try {
+      return await this.itemsService.update(id, user, dto, file?.filename);
+    } catch (error) {
+      deleteUploadedFileSafe(file?.path);
+      throw error;
+    }
   }
 
   @Delete(':id')

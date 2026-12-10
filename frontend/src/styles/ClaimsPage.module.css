@@ -152,6 +152,26 @@
   color: var(--color-text-muted);
 }
 
+.rejectionNote {
+  margin: 2px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--color-badge-soft-lost-bg);
+  color: var(--color-badge-soft-lost-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.handoverNote {
+  margin: 2px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--color-badge-soft-found-bg);
+  color: var(--color-badge-soft-found-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .rowActions {
   display: flex;
   align-items: center;

@@ -6,6 +6,7 @@ import {
   rejectClaim,
 } from '../api/claims';
 import { Skeleton } from '../components/Skeleton';
+import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
 import type { Claim } from '../types';
 import styles from '../styles/ClaimsPage.module.css';
@@ -21,7 +22,11 @@ const STATUS_CONFIG: Record<
 
 function ClaimsSkeleton() {
   return (
-    <div className={styles.skeletonSection} aria-busy="true" aria-label="Memuat klaim">
+    <div
+      className={styles.skeletonSection}
+      aria-busy="true"
+      aria-label="Memuat klaim"
+    >
       <Skeleton width={170} height={18} borderRadius={6} />
       <Skeleton width={220} height={14} borderRadius={6} />
       <div className={styles.skeletonRow}>
@@ -42,11 +47,25 @@ function ClaimsSkeleton() {
 interface ClaimRowProps {
   claim: Claim;
   showClaimant?: boolean;
+  contactRole?: 'reporter' | 'claimant';
   actions?: ReactNode;
 }
 
-function ClaimRow({ claim, showClaimant = false, actions }: ClaimRowProps) {
+function ClaimRow({
+  claim,
+  showClaimant = false,
+  contactRole,
+  actions,
+}: ClaimRowProps) {
   const statusInfo = STATUS_CONFIG[claim.status];
+  const contactEmail =
+    claim.status === 'APPROVED'
+      ? contactRole === 'reporter'
+        ? claim.item?.reporter?.email
+        : contactRole === 'claimant'
+          ? claim.claimant?.email
+          : undefined
+      : undefined;
 
   return (
     <li className={styles.row}>
@@ -63,6 +82,19 @@ function ClaimRow({ claim, showClaimant = false, actions }: ClaimRowProps) {
         </span>
 
         <p className={styles.proofText}>{claim.proofDescription}</p>
+
+        {claim.status === 'REJECTED' && claim.rejectionReason && (
+          <p className={styles.rejectionNote}>
+            Alasan penolakan: {claim.rejectionReason}
+          </p>
+        )}
+
+        {claim.status === 'APPROVED' && contactEmail && (
+          <p className={styles.handoverNote}>
+            Kontak serah terima ({contactRole === 'reporter' ? 'Pelapor' : 'Pengklaim'}):{' '}
+            <strong>{contactEmail}</strong>
+          </p>
+        )}
       </div>
 
       {actions && <div className={styles.rowActions}>{actions}</div>}
@@ -71,7 +103,8 @@ function ClaimRow({ claim, showClaimant = false, actions }: ClaimRowProps) {
 }
 
 export function ClaimsPage() {
-  const { showSuccess, showError } = useModal();
+  const { user, isAdmin } = useAuth();
+  const { confirmWithReason, showSuccess, showError } = useModal();
   const [myClaims, setMyClaims] = useState<Claim[]>([]);
   const [incomingClaims, setIncomingClaims] = useState<Claim[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,7 +151,11 @@ export function ClaimsPage() {
     };
   }, [reloadTick, reloadAll, showError]);
 
-  async function handleDecision(claimId: number, action: 'approve' | 'reject') {
+  async function handleDecision(
+    claimId: number,
+    action: 'approve' | 'reject',
+    reason?: string,
+  ) {
     setProcessingId(claimId);
     try {
       if (action === 'approve') {
@@ -128,7 +165,7 @@ export function ClaimsPage() {
           message: 'Status klaim berhasil diperbarui menjadi Disetujui.',
         });
       } else {
-        await rejectClaim(claimId);
+        await rejectClaim(claimId, reason);
         showSuccess({
           title: 'Klaim Ditolak',
           message: 'Status klaim berhasil diperbarui menjadi Ditolak.',
@@ -146,6 +183,50 @@ export function ClaimsPage() {
     } finally {
       setProcessingId(null);
     }
+  }
+
+  function handleRejectWithReason(claim: Claim) {
+    confirmWithReason({
+      title: 'Tolak Pengajuan Klaim?',
+      message: `Klaim untuk barang "${claim.item?.name ?? 'ini'}" akan ditolak.`,
+      reasonLabel: 'Alasan penolakan (opsional)',
+      confirmLabel: 'Tolak',
+      busyLabel: 'Memproses...',
+      onConfirm: async (reason) => {
+        await handleDecision(claim.id, 'reject', reason);
+      },
+    });
+  }
+
+  function renderDecisionActions(claim: Claim) {
+    const canReview = Boolean(
+      user &&
+        claim.status === 'PENDING' &&
+        (isAdmin || !claim.item || claim.item.reporterId === user.id),
+    );
+    if (!canReview) return undefined;
+
+    const isProcessing = processingId === claim.id;
+    return (
+      <>
+        <button
+          type="button"
+          disabled={isProcessing}
+          onClick={() => void handleDecision(claim.id, 'approve')}
+          className={styles.btnApprove}
+        >
+          {isProcessing ? 'Memproses...' : 'Setujui'}
+        </button>
+        <button
+          type="button"
+          disabled={isProcessing}
+          onClick={() => handleRejectWithReason(claim)}
+          className={styles.btnReject}
+        >
+          Tolak
+        </button>
+      </>
+    );
   }
 
   return (
@@ -178,7 +259,10 @@ export function ClaimsPage() {
           </div>
         ) : (
           <>
-            <section className={styles.section} aria-labelledby="my-claims-heading">
+            <section
+              className={styles.section}
+              aria-labelledby="my-claims-heading"
+            >
               <h2 id="my-claims-heading" className={styles.sectionTitle}>
                 Klaim yang diajukan
               </h2>
@@ -189,7 +273,14 @@ export function ClaimsPage() {
               ) : (
                 <ul className={styles.list}>
                   {myClaims.map((claim) => (
-                    <ClaimRow key={claim.id} claim={claim} />
+                    <ClaimRow
+                      key={claim.id}
+                      claim={claim}
+                      contactRole="reporter"
+                      actions={
+                        isAdmin ? renderDecisionActions(claim) : undefined
+                      }
+                    />
                   ))}
                 </ul>
               )}
@@ -208,43 +299,15 @@ export function ClaimsPage() {
                 </p>
               ) : (
                 <ul className={styles.list}>
-                  {incomingClaims.map((claim) => {
-                    const isProcessing = processingId === claim.id;
-
-                    return (
-                      <ClaimRow
-                        key={claim.id}
-                        claim={claim}
-                        showClaimant
-                        actions={
-                          claim.status === 'PENDING' ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={isProcessing}
-                                onClick={() =>
-                                  void handleDecision(claim.id, 'approve')
-                                }
-                                className={styles.btnApprove}
-                              >
-                                {isProcessing ? 'Memproses...' : 'Setujui'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isProcessing}
-                                onClick={() =>
-                                  void handleDecision(claim.id, 'reject')
-                                }
-                                className={styles.btnReject}
-                              >
-                                Tolak
-                              </button>
-                            </>
-                          ) : undefined
-                        }
-                      />
-                    );
-                  })}
+                  {incomingClaims.map((claim) => (
+                    <ClaimRow
+                      key={claim.id}
+                      claim={claim}
+                      showClaimant
+                      contactRole="claimant"
+                      actions={renderDecisionActions(claim)}
+                    />
+                  ))}
                 </ul>
               )}
             </section>

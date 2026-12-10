@@ -8,6 +8,7 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -45,10 +46,22 @@ export interface Claim {
   claimantId: number;
   proofDescription: string;
   status: ClaimStatus;
+  rejectionReason?: string | null;
   createdAt: string;
   updatedAt: string;
   item?: Item;
-  claimant?: Pick<User, 'id' | 'name' | 'email'>;
+  claimant?: Pick<User, 'id' | 'name'> & { email?: string };
+}
+
+export interface AdminAuditLog {
+  id: number;
+  adminId: number | null;
+  adminEmail: string;
+  action: string;
+  targetType: string;
+  targetId: number | null;
+  details: string | null;
+  createdAt: string;
 }
 
 export interface PaginatedResponse<T> {

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Modal, type ModalVariant } from '../components/Modal';
+import modalStyles from '../styles/Modal.module.css';
 
 export interface ConfirmOptions {
   title: string;
@@ -16,6 +17,24 @@ export interface ConfirmOptions {
   busyLabel?: string;
   cancelLabel?: string;
   onConfirm: () => Promise<void> | void;
+}
+
+export interface ConfirmActionOptions extends ConfirmOptions {
+  variant?: ModalVariant;
+  confirmTone?: 'primary' | 'danger';
+}
+
+export interface ConfirmWithReasonOptions {
+  title: string;
+  message: string;
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+  confirmLabel?: string;
+  busyLabel?: string;
+  cancelLabel?: string;
+  variant?: ModalVariant;
+  confirmTone?: 'primary' | 'danger';
+  onConfirm: (reason: string) => Promise<void> | void;
 }
 
 export interface SuccessOptions {
@@ -43,11 +62,16 @@ interface ActiveModalState {
   cancelLabel: string;
   confirmTone: 'primary' | 'danger';
   showCancel: boolean;
-  onConfirm?: () => Promise<void> | void;
+  withReason?: boolean;
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+  onConfirm?: (reason: string) => Promise<void> | void;
 }
 
 interface ModalContextValue {
   confirmDelete: (options: ConfirmOptions) => void;
+  confirmAction: (options: ConfirmActionOptions) => void;
+  confirmWithReason: (options: ConfirmWithReasonOptions) => void;
   showSuccess: (options: SuccessOptions) => void;
   showError: (options: ErrorOptions) => void;
   closeModal: () => void;
@@ -57,6 +81,7 @@ const ModalContext = createContext<ModalContextValue | undefined>(undefined);
 
 export function ModalProvider({ children }: { children: ReactNode }) {
   const [modal, setModal] = useState<ActiveModalState | null>(null);
+  const [reason, setReason] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const nextIdRef = useRef(1);
   const activeIdRef = useRef<number | null>(null);
@@ -64,6 +89,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
   const closeModal = useCallback(() => {
     activeIdRef.current = null;
     setIsBusy(false);
+    setReason('');
     setModal(null);
   }, []);
 
@@ -71,6 +97,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
     const id = nextIdRef.current++;
     activeIdRef.current = id;
     setIsBusy(false);
+    setReason('');
     setModal({ ...config, id });
   }, []);
 
@@ -85,6 +112,45 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         cancelLabel: options.cancelLabel ?? 'Batal',
         confirmTone: 'danger',
         showCancel: true,
+        onConfirm: () => options.onConfirm(),
+      });
+    },
+    [openModal],
+  );
+
+  const confirmAction = useCallback(
+    (options: ConfirmActionOptions) => {
+      openModal({
+        variant: options.variant ?? 'info',
+        title: options.title,
+        message: options.message,
+        confirmLabel: options.confirmLabel ?? 'Konfirmasi',
+        busyLabel: options.busyLabel ?? 'Memproses...',
+        cancelLabel: options.cancelLabel ?? 'Batal',
+        confirmTone: options.confirmTone ?? 'primary',
+        showCancel: true,
+        onConfirm: () => options.onConfirm(),
+      });
+    },
+    [openModal],
+  );
+
+  const confirmWithReason = useCallback(
+    (options: ConfirmWithReasonOptions) => {
+      openModal({
+        variant: options.variant ?? 'warning',
+        title: options.title,
+        message: options.message,
+        confirmLabel: options.confirmLabel ?? 'Konfirmasi',
+        busyLabel: options.busyLabel ?? 'Memproses...',
+        cancelLabel: options.cancelLabel ?? 'Batal',
+        confirmTone: options.confirmTone ?? 'danger',
+        showCancel: true,
+        withReason: true,
+        reasonLabel: options.reasonLabel ?? 'Alasan (opsional)',
+        reasonPlaceholder:
+          options.reasonPlaceholder ??
+          'Tuliskan alasan penolakan agar pengklaim mengetahui detailnya...',
         onConfirm: options.onConfirm,
       });
     },
@@ -101,7 +167,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         cancelLabel: 'Tutup',
         confirmTone: 'primary',
         showCancel: false,
-        onConfirm: options.onConfirm,
+        onConfirm: options.onConfirm ? () => options.onConfirm?.() : undefined,
       });
     },
     [openModal],
@@ -119,7 +185,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         cancelLabel: options.closeLabel ?? 'Tutup',
         confirmTone: 'primary',
         showCancel: Boolean(options.onRetry),
-        onConfirm: options.onRetry,
+        onConfirm: options.onRetry ? () => options.onRetry?.() : undefined,
       });
     },
     [openModal],
@@ -137,8 +203,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
 
     setIsBusy(true);
     try {
-      await action();
-      // Tutup hanya jika action tidak membuka modal baru (mis. modal sukses/error)
+      await action(reason);
       if (activeIdRef.current === currentId) {
         closeModal();
       }
@@ -147,11 +212,25 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         setIsBusy(false);
       }
     }
-  }, [modal, closeModal]);
+  }, [modal, reason, closeModal]);
 
   const value = useMemo<ModalContextValue>(
-    () => ({ confirmDelete, showSuccess, showError, closeModal }),
-    [confirmDelete, showSuccess, showError, closeModal],
+    () => ({
+      confirmDelete,
+      confirmAction,
+      confirmWithReason,
+      showSuccess,
+      showError,
+      closeModal,
+    }),
+    [
+      confirmDelete,
+      confirmAction,
+      confirmWithReason,
+      showSuccess,
+      showError,
+      closeModal,
+    ],
   );
 
   return (
@@ -173,7 +252,24 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         isBusy={isBusy}
         onConfirm={() => void handleConfirm()}
         onClose={closeModal}
-      />
+      >
+        {modal?.withReason && (
+          <div className={modalStyles.reasonWrap}>
+            <label htmlFor="modal-reason-input" className={modalStyles.reasonLabel}>
+              {modal.reasonLabel}
+            </label>
+            <textarea
+              id="modal-reason-input"
+              maxLength={500}
+              disabled={isBusy}
+              className={modalStyles.reasonTextarea}
+              placeholder={modal.reasonPlaceholder}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </div>
+        )}
+      </Modal>
     </ModalContext.Provider>
   );
 }

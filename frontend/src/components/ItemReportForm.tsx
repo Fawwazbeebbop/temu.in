@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { extractApiErrorMessage, resolveAssetUrl } from '../api/client';
 import { ITEM_TYPE_OPTIONS } from '../constants/items';
 import { useModal } from '../context/ModalContext';
 import type { Category, ItemType } from '../types';
@@ -30,6 +31,7 @@ export interface ItemReportFormProps {
   loadError?: string | null;
   onRetryLoad?: () => void;
   initialValues?: ItemReportFormValues;
+  existingImageUrl?: string | null;
   submitLabel: string;
   submittingLabel: string;
   cancelTo: string;
@@ -73,6 +75,7 @@ export function ItemReportForm({
   loadError = null,
   onRetryLoad,
   initialValues,
+  existingImageUrl = null,
   submitLabel,
   submittingLabel,
   cancelTo,
@@ -88,13 +91,32 @@ export function ItemReportForm({
   );
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
   const [image, setImage] = useState<File | null>(null);
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const previewUrl = useMemo(() => {
+    if (image) {
+      return URL.createObjectURL(image);
+    }
+    if (!removeExistingImage && existingImageUrl) {
+      return resolveAssetUrl(existingImageUrl);
+    }
+    return null;
+  }, [image, existingImageUrl, removeExistingImage]);
+
+  useEffect(() => {
+    if (!image || !previewUrl) return;
+    return () => {
+      URL.revokeObjectURL(previewUrl);
+    };
+  }, [image, previewUrl]);
 
   useEffect(() => {
     if (initialValues) {
       setValues(initialValues);
       setFieldErrors({});
+      setRemoveExistingImage(false);
     }
   }, [initialValues]);
 
@@ -142,15 +164,18 @@ export function ItemReportForm({
     fd.append('description', values.description.trim());
     if (image) {
       fd.append('image', image);
+    } else if (removeExistingImage) {
+      fd.append('removeImage', 'true');
     }
 
     try {
       await onSubmit(fd);
-    } catch {
-      setError(submitErrorMessage);
+    } catch (err: unknown) {
+      const msg = extractApiErrorMessage(err, submitErrorMessage);
+      setError(msg);
       showError({
         title: 'Gagal Menyimpan Laporan',
-        message: submitErrorMessage,
+        message: msg,
       });
     } finally {
       setIsSubmitting(false);
@@ -342,26 +367,39 @@ export function ItemReportForm({
                       ref={fileInputRef}
                       id={`${formId}-image`}
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       className={styles.fileInputHidden}
-                      onChange={(e) => setImage(e.target.files?.[0] ?? null)}
+                      onChange={(e) => {
+                        const nextFile = e.target.files?.[0] ?? null;
+                        setImage(nextFile);
+                        if (nextFile) {
+                          setRemoveExistingImage(false);
+                        }
+                      }}
                     />
                     <span
                       className={
-                        image
+                        image || (!removeExistingImage && existingImageUrl)
                           ? `${styles.fileText} ${styles.fileTextSelected}`
                           : styles.fileText
                       }
                     >
-                      {image ? image.name : 'Pilih file gambar'}
+                      {image
+                        ? image.name
+                        : !removeExistingImage && existingImageUrl
+                          ? 'Foto saat ini terpasang (pilih untuk ganti)'
+                          : 'Pilih file gambar'}
                     </span>
                   </label>
-                  {image && (
+                  {(image || (!removeExistingImage && existingImageUrl)) && (
                     <button
                       type="button"
                       className={styles.fileClearButton}
                       onClick={() => {
                         setImage(null);
+                        if (existingImageUrl) {
+                          setRemoveExistingImage(true);
+                        }
                         if (fileInputRef.current) {
                           fileInputRef.current.value = '';
                         }
@@ -371,8 +409,30 @@ export function ItemReportForm({
                     </button>
                   )}
                 </div>
+                {previewUrl && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      border: '1px solid var(--color-border)',
+                      maxWidth: 260,
+                    }}
+                  >
+                    <img
+                      src={previewUrl}
+                      alt="Pratinjau foto barang"
+                      style={{
+                        width: '100%',
+                        maxHeight: 170,
+                        objectFit: 'cover',
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+                )}
                 <p className={styles.helperText}>
-                  Foto hanya disimpan sementara dalam prototipe.
+                  Format JPG, PNG, WEBP, atau GIF (maksimal 5 MB).
                 </p>
               </div>
 

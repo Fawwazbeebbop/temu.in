@@ -1,14 +1,15 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { UsersService } from '../users/users.service';
-import { RegisterDto } from './dto/register.dto';
-import { LoginDto } from './dto/login.dto';
 import { User } from '../users/entities/user.entity';
+import { UsersService } from '../users/users.service';
+import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
 
 @Injectable()
 export class AuthService {
@@ -24,13 +25,15 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const user = await this.usersService.create({
+    const created = await this.usersService.create({
       name: dto.name,
       email: dto.email,
       passwordHash,
     });
+    const safeUser =
+      (await this.usersService.findByIdForAuth?.(created.id)) ?? created;
 
-    return this.buildAuthResponse(user);
+    return this.buildAuthResponse(safeUser);
   }
 
   async login(dto: LoginDto) {
@@ -47,7 +50,15 @@ export class AuthService {
       throw new UnauthorizedException('Email atau password salah');
     }
 
-    const safeUser = await this.usersService.findById(user.id);
+    if (user.isActive === false) {
+      throw new ForbiddenException(
+        'Akun Anda telah dinonaktifkan. Hubungi administrator.',
+      );
+    }
+
+    const safeUser =
+      (await this.usersService.findByIdForAuth?.(user.id)) ??
+      (await this.usersService.findById(user.id));
     return this.buildAuthResponse(safeUser);
   }
 
@@ -55,19 +66,32 @@ export class AuthService {
     return this.usersService.findById(userId);
   }
 
-  private buildAuthResponse(user: User) {
+  async logout(userId: number): Promise<{ message: string }> {
+    await this.usersService.incrementTokenVersion(userId);
+    return { message: 'Berhasil keluar dan mencabut sesi aktif' };
+  }
+
+  issueAccessToken(
+    user: Pick<User, 'id' | 'email' | 'role' | 'tokenVersion'>,
+  ): string {
     const payload = {
       sub: user.id,
       email: user.email,
       role: user.role,
+      tokenVersion: user.tokenVersion ?? 0,
     };
+    return this.jwtService.sign(payload);
+  }
+
+  private buildAuthResponse(user: User) {
     return {
-      accessToken: this.jwtService.sign(payload),
+      accessToken: this.issueAccessToken(user),
       user: {
         id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
+        isActive: user.isActive ?? true,
       },
     };
   }

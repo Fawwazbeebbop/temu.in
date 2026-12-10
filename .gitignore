@@ -10,11 +10,11 @@ frontend/dist/
 
 # Environment variables
 .env
-.env.example
 .env.local
 .env.*.local
 backend/.env
 frontend/.env
+
 
 # Uploaded files (keep directory placeholder)
 backend/uploads/*

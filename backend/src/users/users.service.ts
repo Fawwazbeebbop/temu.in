@@ -1,12 +1,15 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import * as bcrypt from 'bcryptjs';
 import { Repository } from 'typeorm';
-import { User } from './entities/user.entity';
+import { UpdatePasswordDto } from './dto/update-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { User } from './entities/user.entity';
 
 @Injectable()
 export class UsersService {
@@ -23,6 +26,18 @@ export class UsersService {
     return user;
   }
 
+  async findByIdForAuth(id: number): Promise<User> {
+    const user = await this.usersRepo
+      .createQueryBuilder('user')
+      .addSelect('user.tokenVersion')
+      .where('user.id = :id', { id })
+      .getOne();
+    if (!user) {
+      throw new NotFoundException('Pengguna tidak ditemukan');
+    }
+    return user;
+  }
+
   async findByEmail(email: string): Promise<User | null> {
     return this.usersRepo.findOne({
       where: { email: email.toLowerCase().trim() },
@@ -32,7 +47,7 @@ export class UsersService {
   async findByEmailWithPassword(email: string): Promise<User | null> {
     return this.usersRepo
       .createQueryBuilder('user')
-      .addSelect('user.passwordHash')
+      .addSelect(['user.passwordHash', 'user.tokenVersion'])
       .where('user.email = :email', { email: email.toLowerCase().trim() })
       .getOne();
   }
@@ -71,5 +86,38 @@ export class UsersService {
 
     await this.usersRepo.save(user);
     return this.findById(userId);
+  }
+
+  async changePassword(userId: number, dto: UpdatePasswordDto): Promise<User> {
+    const user = await this.usersRepo
+      .createQueryBuilder('user')
+      .addSelect(['user.passwordHash', 'user.tokenVersion'])
+      .where('user.id = :id', { id: userId })
+      .getOne();
+
+    if (!user) {
+      throw new NotFoundException('Pengguna tidak ditemukan');
+    }
+
+    const valid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new BadRequestException('Password saat ini tidak sesuai');
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException(
+        'Password baru harus berbeda dari password saat ini',
+      );
+    }
+
+    user.passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    await this.usersRepo.save(user);
+
+    return this.findByIdForAuth(userId);
+  }
+
+  async incrementTokenVersion(userId: number): Promise<void> {
+    await this.usersRepo.increment({ id: userId }, 'tokenVersion', 1);
   }
 }

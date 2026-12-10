@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsIn,
@@ -96,6 +97,14 @@ export class UpdateItemDto {
   @IsOptional()
   @IsEnum(ItemStatus)
   status?: ItemStatus;
+
+  @ApiPropertyOptional({
+    description: 'Set true untuk menghapus foto barang yang sudah ada',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  removeImage?: boolean;
 }
 
 export class QueryItemsDto extends PaginationQueryDto {

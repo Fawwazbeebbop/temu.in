@@ -27,7 +27,14 @@ export async function approveClaim(claimId: number | string): Promise<Claim> {
   return data;
 }
 
-export async function rejectClaim(claimId: number | string): Promise<Claim> {
-  const { data } = await apiClient.patch<Claim>(`/claims/${claimId}/reject`);
+export async function rejectClaim(
+  claimId: number | string,
+  reason?: string,
+): Promise<Claim> {
+  const payload = reason?.trim() ? { reason: reason.trim() } : undefined;
+  const { data } = await apiClient.patch<Claim>(
+    `/claims/${claimId}/reject`,
+    payload,
+  );
   return data;
 }

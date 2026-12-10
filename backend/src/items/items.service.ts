@@ -1,36 +1,61 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import * as fs from 'fs';
 import * as path from 'path';
 import { Repository } from 'typeorm';
-import { Item } from './entities/item.entity';
-import { CreateItemDto, QueryItemsDto, UpdateItemDto } from './dto/item.dto';
+import { AuditService } from '../audit/audit.service';
 import { CategoriesService } from '../categories/categories.service';
-import { PaginatedResult } from '../common/dto/pagination-query.dto';
+import { Claim } from '../claims/entities/claim.entity';
 import { JwtUserPayload } from '../common/decorators/current-user.decorator';
+import { PaginatedResult } from '../common/dto/pagination-query.dto';
+import { ClaimStatus } from '../common/enums/claim-status.enum';
+import { ItemStatus } from '../common/enums/item-status.enum';
+import { ItemType } from '../common/enums/item-type.enum';
 import { UserRole } from '../common/enums/role.enum';
-import { resolveUploadDir } from '../common/utils/multer.config';
+import {
+  deleteUploadedFileSafe,
+  resolveUploadDir,
+} from '../common/utils/multer.config';
+import { CreateItemDto, QueryItemsDto, UpdateItemDto } from './dto/item.dto';
+import { Item } from './entities/item.entity';
+
+export interface FindAllItemsOptions {
+  includeReporterEmail?: boolean;
+}
 
 @Injectable()
 export class ItemsService {
   constructor(
     @InjectRepository(Item)
     private readonly itemsRepo: Repository<Item>,
+    @InjectRepository(Claim)
+    private readonly claimsRepo: Repository<Claim>,
     private readonly categoriesService: CategoriesService,
+    @Optional()
+    private readonly auditService?: AuditService,
   ) {}
 
-  async findAll(query: QueryItemsDto): Promise<PaginatedResult<Item>> {
+  async findAll(
+    query: QueryItemsDto,
+    options: FindAllItemsOptions = {},
+  ): Promise<PaginatedResult<Item>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 12;
+
+    const reporterSelect = options.includeReporterEmail
+      ? ['reporter.id', 'reporter.name', 'reporter.email']
+      : ['reporter.id', 'reporter.name'];
 
     const qb = this.itemsRepo
       .createQueryBuilder('item')
       .leftJoinAndSelect('item.category', 'category')
-      .leftJoinAndSelect('item.reporter', 'reporter');
+      .leftJoin('item.reporter', 'reporter')
+      .addSelect(reporterSelect);
 
     if (query.type) {
       qb.andWhere('item.type = :type', { type: query.type });
@@ -72,18 +97,30 @@ export class ItemsService {
   }
 
   async findMine(userId: number): Promise<Item[]> {
-    return this.itemsRepo.find({
-      where: { reporterId: userId },
-      relations: ['category', 'reporter'],
-      order: { createdAt: 'DESC', id: 'DESC' },
-    });
+    return this.itemsRepo
+      .createQueryBuilder('item')
+      .leftJoinAndSelect('item.category', 'category')
+      .leftJoin('item.reporter', 'reporter')
+      .addSelect(['reporter.id', 'reporter.name', 'reporter.email'])
+      .where('item.reporterId = :userId', { userId })
+      .orderBy('item.createdAt', 'DESC')
+      .addOrderBy('item.id', 'DESC')
+      .getMany();
   }
 
-  async findOne(id: number): Promise<Item> {
-    const item = await this.itemsRepo.findOne({
-      where: { id },
-      relations: ['category', 'reporter'],
-    });
+  async findOne(id: number, options: FindAllItemsOptions = {}): Promise<Item> {
+    const reporterSelect = options.includeReporterEmail
+      ? ['reporter.id', 'reporter.name', 'reporter.email']
+      : ['reporter.id', 'reporter.name'];
+
+    const item = await this.itemsRepo
+      .createQueryBuilder('item')
+      .leftJoinAndSelect('item.category', 'category')
+      .leftJoin('item.reporter', 'reporter')
+      .addSelect(reporterSelect)
+      .where('item.id = :id', { id })
+      .getOne();
+
     if (!item) {
       throw new NotFoundException('Laporan barang tidak ditemukan');
     }
@@ -121,6 +158,11 @@ export class ItemsService {
     const item = await this.findOne(id);
     this.assertOwnerOrAdmin(item, user, 'mengubah');
 
+    if (dto.status !== undefined && dto.status !== item.status) {
+      await this.assertValidStatusTransition(item, dto.status, user);
+      item.status = dto.status;
+    }
+
     if (dto.categoryId !== undefined) {
       await this.categoriesService.findOne(dto.categoryId);
       item.categoryId = dto.categoryId;
@@ -140,15 +182,27 @@ export class ItemsService {
     if (dto.description !== undefined) {
       item.description = dto.description.trim();
     }
-    if (dto.status !== undefined) {
-      item.status = dto.status;
-    }
     if (imageFilename) {
       this.removeUploadedFileIfExists(item.imageUrl);
       item.imageUrl = `/uploads/${imageFilename}`;
+    } else if (dto.removeImage) {
+      this.removeUploadedFileIfExists(item.imageUrl);
+      item.imageUrl = null;
     }
 
     await this.itemsRepo.save(item);
+
+    if (user.role === UserRole.ADMIN && item.reporterId !== user.id) {
+      await this.auditService?.record({
+        adminId: user.id,
+        adminEmail: user.email,
+        action: 'UPDATE_ITEM',
+        targetType: 'ITEM',
+        targetId: item.id,
+        details: `Admin memperbarui laporan "${item.name}"`,
+      });
+    }
+
     return this.findOne(id);
   }
 
@@ -156,9 +210,52 @@ export class ItemsService {
     const item = await this.findOne(id);
     this.assertOwnerOrAdmin(item, user, 'menghapus');
 
+    const itemName = item.name;
+    const isAdminOverride =
+      user.role === UserRole.ADMIN && item.reporterId !== user.id;
+
     this.removeUploadedFileIfExists(item.imageUrl);
     await this.itemsRepo.remove(item);
+
+    if (isAdminOverride) {
+      await this.auditService?.record({
+        adminId: user.id,
+        adminEmail: user.email,
+        action: 'DELETE_ITEM',
+        targetType: 'ITEM',
+        targetId: id,
+        details: `Admin menghapus laporan "${itemName}"`,
+      });
+    }
+
     return { message: 'Laporan berhasil dihapus' };
+  }
+
+  private async assertValidStatusTransition(
+    item: Item,
+    nextStatus: ItemStatus,
+    user: JwtUserPayload,
+  ): Promise<void> {
+    if (
+      item.type === ItemType.FOUND &&
+      nextStatus === ItemStatus.CLAIMED &&
+      user.role !== UserRole.ADMIN
+    ) {
+      throw new BadRequestException(
+        'Barang ditemukan hanya dapat berstatus diklaim melalui persetujuan klaim',
+      );
+    }
+
+    if (item.status === ItemStatus.CLAIMED && nextStatus === ItemStatus.OPEN) {
+      const approvedClaim = await this.claimsRepo.findOne({
+        where: { itemId: item.id, status: ClaimStatus.APPROVED },
+      });
+      if (approvedClaim) {
+        throw new BadRequestException(
+          'Barang dengan klaim yang sudah disetujui tidak dapat dikembalikan ke status terbuka',
+        );
+      }
+    }
   }
 
   private assertOwnerOrAdmin(
@@ -179,12 +276,6 @@ export class ItemsService {
     }
     const filename = path.basename(imageUrl);
     const fullPath = path.join(resolveUploadDir(), filename);
-    if (fs.existsSync(fullPath)) {
-      try {
-        fs.unlinkSync(fullPath);
-      } catch {
-        // Ignore unlink errors so DB update is not blocked
-      }
-    }
+    deleteUploadedFileSafe(fullPath);
   }
 }

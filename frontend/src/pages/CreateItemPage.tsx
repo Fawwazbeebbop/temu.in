@@ -5,13 +5,16 @@ import { createItem } from '../api/items';
 import { ItemReportForm } from '../components/ItemReportForm';
 import { useModal } from '../context/ModalContext';
 import type { Category } from '../types';
-import { readFromNav } from '../utils/navigation';
+import { readFromNav, readReturnTo } from '../utils/navigation';
 
 export function CreateItemPage() {
   const navigate = useNavigate();
   const routeLocation = useLocation();
+  const isAdminRoute = routeLocation.pathname.startsWith('/admin');
   const fromNav = readFromNav(routeLocation.state);
-  const cancelPath = fromNav ?? '/my-reports';
+  const returnTo = readReturnTo(routeLocation.state);
+  const cancelPath =
+    returnTo ?? fromNav ?? (isAdminRoute ? '/admin/items' : '/my-reports');
   const { showSuccess, showError } = useModal();
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -58,8 +61,12 @@ export function CreateItemPage() {
 
   async function handleCreate(formData: FormData) {
     const created = await createItem(formData);
-    navigate(`/items/${created.id}`, {
-      state: fromNav ? { fromNav } : undefined,
+    navigate(isAdminRoute ? `/admin/items/${created.id}` : `/items/${created.id}`, {
+      state: isAdminRoute
+        ? { returnTo: '/admin/items' }
+        : fromNav
+          ? { fromNav }
+          : undefined,
     });
     showSuccess({
       title: 'Laporan Berhasil Dibuat',

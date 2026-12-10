@@ -26,3 +26,8 @@ export async function getMeApi(): Promise<User> {
   const { data } = await apiClient.get<User>('/auth/me');
   return data;
 }
+
+export async function logoutApi(): Promise<{ message: string }> {
+  const { data } = await apiClient.post<{ message: string }>('/auth/logout');
+  return data;
+}

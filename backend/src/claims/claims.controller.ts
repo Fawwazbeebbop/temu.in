@@ -9,13 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ClaimsService } from './claims.service';
-import { CreateClaimDto } from './dto/create-claim.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import {
   CurrentUser,
   JwtUserPayload,
 } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { ClaimsService } from './claims.service';
+import { CreateClaimDto } from './dto/create-claim.dto';
+import { RejectClaimDto } from './dto/reject-claim.dto';
 
 @ApiTags('Claims')
 @ApiBearerAuth()
@@ -38,7 +39,7 @@ export class ClaimsController {
 
   @Get('items/:id/claims')
   @ApiOperation({
-    summary: 'Daftar klaim untuk suatu barang (khusus pelapor barang)',
+    summary: 'Daftar klaim untuk suatu barang (khusus pelapor barang/admin)',
   })
   findByItem(
     @Param('id', ParseIntPipe) itemId: number,
@@ -77,11 +78,14 @@ export class ClaimsController {
   }
 
   @Patch('claims/:id/reject')
-  @ApiOperation({ summary: 'Tolak klaim kepemilikan' })
+  @ApiOperation({
+    summary: 'Tolak klaim kepemilikan (opsional disertai alasan)',
+  })
   reject(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: JwtUserPayload,
+    @Body() dto?: RejectClaimDto,
   ) {
-    return this.claimsService.reject(id, user);
+    return this.claimsService.reject(id, user, dto?.reason);
   }
 }

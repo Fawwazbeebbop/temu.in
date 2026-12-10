@@ -4,6 +4,7 @@ import { AuthCard } from '../components/AuthCard';
 import { FieldError } from '../components/FieldError';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
+import { getHomePathForRole } from '../utils/auth';
 import { validateEmail, validateRequired } from '../utils/validation';
 import styles from '../styles/AuthPage.module.css';
 
@@ -46,8 +47,12 @@ export function RegisterPage() {
     setError(null);
     setIsSubmitting(true);
     try {
-      await register({ name: name.trim(), email: email.trim(), password });
-      navigate('/', { replace: true });
+      const registeredUser = await register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      });
+      navigate(getHomePathForRole(registeredUser.role), { replace: true });
       showSuccess({
         title: 'Akun Berhasil Dibuat',
         message: 'Selamat datang di temu.in! Anda sudah masuk.',

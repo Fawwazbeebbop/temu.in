@@ -6,17 +6,24 @@ import {
   ItemReportForm,
   type ItemReportFormValues,
 } from '../components/ItemReportForm';
+import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
 import type { Category, Item } from '../types';
+import { getHomePathForRole } from '../utils/auth';
 import { formatEventDate } from '../utils/date';
-import { readFromNav } from '../utils/navigation';
+import { readFromNav, readReturnTo } from '../utils/navigation';
 
 export function EditItemPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const routeLocation = useLocation();
+  const isAdminRoute = routeLocation.pathname.startsWith('/admin');
   const fromNav = readFromNav(routeLocation.state);
-  const backPath = fromNav ?? '/my-reports';
+  const returnTo = readReturnTo(routeLocation.state);
+  const backPath =
+    returnTo ?? fromNav ?? (isAdminRoute ? '/admin/items' : '/my-reports');
+
+  const { user, isAdmin } = useAuth();
   const { showSuccess, showError } = useModal();
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -42,10 +49,19 @@ export function EditItemPage() {
 
     void Promise.all([getCategories(), getItemById(id)])
       .then(([cats, fetchedItem]) => {
-        if (!cancelled) {
-          setCategories(cats);
-          setItem(fetchedItem);
+        if (cancelled) return;
+
+        if (user && fetchedItem.reporterId !== user.id && !isAdmin) {
+          showError({
+            title: 'Akses Ditolak',
+            message: 'Anda tidak memiliki akses untuk mengubah laporan ini.',
+          });
+          navigate(getHomePathForRole(user.role), { replace: true });
+          return;
         }
+
+        setCategories(cats);
+        setItem(fetchedItem);
       })
       .catch(() => {
         if (!cancelled) {
@@ -67,7 +83,7 @@ export function EditItemPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, retryTick, retryLoad, showError]);
+  }, [id, user, isAdmin, navigate, retryTick, retryLoad, showError]);
 
   const initialValues = useMemo<ItemReportFormValues | undefined>(() => {
     if (!item) return undefined;
@@ -101,6 +117,7 @@ export function EditItemPage() {
       loadError={loadError}
       onRetryLoad={retryLoad}
       initialValues={initialValues}
+      existingImageUrl={item?.imageUrl ?? null}
       submitLabel="Simpan Perubahan"
       submittingLabel="Menyimpan..."
       cancelTo={backPath}

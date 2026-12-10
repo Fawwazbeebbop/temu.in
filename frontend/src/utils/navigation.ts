@@ -8,8 +8,19 @@ export const NAV_ITEMS = [
 
 export type NavPath = (typeof NAV_ITEMS)[number]['to'];
 
+export const ADMIN_NAV_ITEMS = [
+  { to: '/admin', label: 'Dashboard', end: true },
+  { to: '/admin/items', label: 'Kelola Laporan', end: false },
+  { to: '/admin/claims', label: 'Kelola Klaim', end: false },
+  { to: '/admin/users', label: 'Kelola Pengguna', end: false },
+  { to: '/admin/profile', label: 'Profil Admin', end: false },
+] as const;
+
+export type AdminNavPath = (typeof ADMIN_NAV_ITEMS)[number]['to'];
+
 export interface NavOriginState {
   fromNav?: NavPath;
+  returnTo?: string;
 }
 
 const VALID_NAV_PATHS = new Set<string>(NAV_ITEMS.map((item) => item.to));
@@ -18,6 +29,14 @@ export function readFromNav(state: unknown): NavPath | null {
   if (!state || typeof state !== 'object') return null;
   const candidate = (state as NavOriginState).fromNav;
   return candidate && VALID_NAV_PATHS.has(candidate) ? candidate : null;
+}
+
+export function readReturnTo(state: unknown): string | null {
+  if (!state || typeof state !== 'object') return null;
+  const candidate = (state as NavOriginState).returnTo;
+  return typeof candidate === 'string' && candidate.startsWith('/')
+    ? candidate
+    : null;
 }
 
 /**

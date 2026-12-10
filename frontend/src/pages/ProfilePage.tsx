@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { updateMyProfile } from '../api/users';
+import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { FieldError } from '../components/FieldError';
 import { Skeleton } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
@@ -171,6 +172,8 @@ export function ProfilePage() {
           </form>
         )}
       </div>
+
+      {!isLoading && <ChangePasswordCard />}
     </section>
   );
 }

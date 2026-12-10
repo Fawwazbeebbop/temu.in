@@ -20,7 +20,7 @@ interface IndicatorMetrics {
 }
 
 export function Layout() {
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const location = useLocation();
   const isFirstRender = useRef(true);
   const navRef = useRef<HTMLElement | null>(null);
@@ -71,8 +71,6 @@ export function Layout() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [location.pathname]);
 
-  const isLoginPage = location.pathname === '/login';
-
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
@@ -120,7 +118,12 @@ export function Layout() {
           <div className={styles.actions}>
             {user ? (
               <>
-                <span className={styles.userChip}>{user.name}</span>
+                <div className={styles.userMeta}>
+                  <span className={styles.userChip} title={user.name}>
+                    {user.name}
+                  </span>
+                  {isAdmin && <span className={styles.adminBadge}>Admin</span>}
+                </div>
                 <button
                   type="button"
                   onClick={logout}
@@ -130,20 +133,10 @@ export function Layout() {
                 </button>
               </>
             ) : (
-              <Link
-                to="/login"
-                className={
-                  isLoginPage
-                    ? `${styles.btnSecondary} ${styles.btnSecondaryActive}`
-                    : styles.btnSecondary
-                }
-              >
+              <Link to="/login" className={styles.btnPrimary}>
                 Masuk
               </Link>
             )}
-            <Link to="/items/new" className={styles.btnPrimary}>
-              + Buat Laporan
-            </Link>
           </div>
         </div>
       </header>

@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
-import { resolveAssetUrl } from '../api/client';
-import { getItemById } from '../api/items';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { extractApiErrorMessage, resolveAssetUrl } from '../api/client';
+import { deleteItem, getItemById } from '../api/items';
 import { ImagePlaceholder } from '../components/ImagePlaceholder';
 import { Skeleton } from '../components/Skeleton';
+import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
 import type { Item } from '../types';
 import { formatEventDate } from '../utils/date';
-import { readFromNav } from '../utils/navigation';
+import { readFromNav, readReturnTo } from '../utils/navigation';
 import styles from '../styles/ItemDetailPage.module.css';
 
 function ItemDetailSkeleton() {
   return (
-    <div className={styles.card} aria-busy="true" aria-label="Memuat detail barang">
+    <div
+      className={styles.card}
+      aria-busy="true"
+      aria-label="Memuat detail barang"
+    >
       <div className={styles.mediaWrap}>
         <Skeleton width="100%" height="100%" borderRadius={12} />
       </div>
@@ -37,15 +42,21 @@ function ItemDetailSkeleton() {
 
 export function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const routeLocation = useLocation();
+  const isAdminRoute = routeLocation.pathname.startsWith('/admin');
   const fromNav = readFromNav(routeLocation.state);
-  const backPath = fromNav ?? '/items';
-  const { showError } = useModal();
+  const returnTo = readReturnTo(routeLocation.state);
+  const backPath = returnTo ?? fromNav ?? (isAdminRoute ? '/admin/items' : '/items');
+
+  const { user, isAdmin } = useAuth();
+  const { confirmDelete, showSuccess, showError } = useModal();
 
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
 
   const retryLoad = useCallback(() => {
@@ -93,6 +104,48 @@ export function ItemDetailPage() {
   }, [id, retryTick, retryLoad, showError]);
 
   const imageSrc = item ? resolveAssetUrl(item.imageUrl) : null;
+  const canManage = Boolean(
+    user && item && (user.id === item.reporterId || isAdmin),
+  );
+  const canClaim = Boolean(
+    !isAdminRoute &&
+      item &&
+      item.type === 'FOUND' &&
+      item.status === 'OPEN' &&
+      user?.id !== item.reporterId,
+  );
+
+  function handleDelete() {
+    if (!item) return;
+    const target = item;
+    confirmDelete({
+      title: 'Hapus Laporan?',
+      message: `Laporan "${target.name}" akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: 'Hapus',
+      busyLabel: 'Menghapus...',
+      onConfirm: async () => {
+        setIsDeleting(true);
+        try {
+          await deleteItem(target.id);
+          navigate(backPath, { replace: true });
+          showSuccess({
+            title: 'Laporan Dihapus',
+            message: `Laporan "${target.name}" berhasil dihapus.`,
+          });
+        } catch (err: unknown) {
+          showError({
+            title: 'Gagal Menghapus Laporan',
+            message: extractApiErrorMessage(
+              err,
+              'Terjadi kendala saat menghapus laporan.',
+            ),
+          });
+        } finally {
+          setIsDeleting(false);
+        }
+      },
+    });
+  }
 
   return (
     <section className={styles.page} aria-labelledby="item-detail-heading">
@@ -122,7 +175,10 @@ export function ItemDetailPage() {
           <p className={styles.stateDescription}>
             Laporan barang yang Anda cari mungkin sudah dihapus.
           </p>
-          <Link to="/items" className={styles.stateAction}>
+          <Link
+            to={isAdminRoute ? '/admin/items' : '/items'}
+            className={styles.stateAction}
+          >
             Lihat Semua Barang
           </Link>
         </div>
@@ -175,14 +231,45 @@ export function ItemDetailPage() {
               <p className={styles.infoText}>{item.description}</p>
             </div>
 
-            {item.type === 'FOUND' && item.status === 'OPEN' && (
-              <Link
-                to={`/items/${item.id}/claim`}
-                state={fromNav ? { fromNav } : undefined}
-                className={styles.claimButton}
-              >
-                Ajukan Klaim
-              </Link>
+            {(canClaim || canManage) && (
+              <div className={styles.actionsRow}>
+                {canClaim && (
+                  <Link
+                    to={`/items/${item.id}/claim`}
+                    state={fromNav ? { fromNav } : undefined}
+                    className={styles.claimButton}
+                  >
+                    Ajukan Klaim
+                  </Link>
+                )}
+
+                {canManage && (
+                  <>
+                    <Link
+                      to={
+                        isAdminRoute
+                          ? `/admin/items/${item.id}/edit`
+                          : `/items/${item.id}/edit`
+                      }
+                      state={{
+                        ...(fromNav ? { fromNav } : {}),
+                        ...(returnTo ? { returnTo } : {}),
+                      }}
+                      className={styles.editButton}
+                    >
+                      Edit
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={handleDelete}
+                      className={styles.deleteButton}
+                    >
+                      {isDeleting ? 'Menghapus...' : 'Hapus'}
+                    </button>
+                  </>
+                )}
+              </div>
             )}
           </div>
         </article>

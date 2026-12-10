@@ -30,6 +30,9 @@ export class Claim {
   @Column({ type: 'enum', enum: ClaimStatus, default: ClaimStatus.PENDING })
   status: ClaimStatus;
 
+  @Column({ name: 'rejection_reason', type: 'text', nullable: true })
+  rejectionReason: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

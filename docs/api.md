@@ -112,7 +112,56 @@ Aturan bisnis klaim:
 1. Klaim **hanya berlaku untuk barang `FOUND` (Ditemukan)**; mengklaim laporan `LOST` ditolak `400 Bad Request`.
 2. Pelapor tidak dapat mengklaim laporannya sendiri (`400 Bad Request`).
 3. Satu user hanya dapat memiliki satu klaim berstatus `PENDING` per barang (`409 Conflict`).
-4. Hanya pelapor barang yang dapat menyetujui atau menolak klaim (`403 Forbidden`).
+4. Hanya pelapor barang atau admin yang dapat menyetujui atau menolak klaim (`403 Forbidden`).
+
+### 6. Admin
+Seluruh endpoint `/api/admin/*` wajib menyertakan Bearer JWT dengan role `ADMIN` (role `USER` ditolak `403 Forbidden`, tanpa token ditolak `401 Unauthorized`).
+
+| Method | Endpoint | Role | Deskripsi |
+|---|---|---|---|
+| `GET` | `/api/admin/stats` | `ADMIN` | Ringkasan statistik `users`, `items`, dan `claims` |
+| `GET` | `/api/admin/users` | `ADMIN` | Daftar pengguna terpaginasi (query: `page`, `limit`, `search`, `role`) |
+| `PATCH` | `/api/admin/users/:id/role` | `ADMIN` | Ubah role pengguna (`{ "role": "USER" \| "ADMIN" }`) |
+| `GET` | `/api/admin/claims` | `ADMIN` | Daftar seluruh klaim terpaginasi (query: `page`, `limit`, `status`) |
+| `GET` | `/api/admin/items` | `ADMIN` | Daftar seluruh laporan barang beserta pelapor (query: `page`, `limit`, `search`, `status`, `type`, `categoryId`, `sort`) |
+
+Catatan pengelolaan oleh Admin:
+- Untuk menyetujui atau menolak klaim, Admin menggunakan endpoint yang sudah ada: `PATCH /api/claims/:id/approve` dan `PATCH /api/claims/:id/reject` (`Pelapor / ADMIN`).
+- Untuk mengelola kategori, Admin menggunakan `POST /api/categories`, `PATCH /api/categories/:id`, dan `DELETE /api/categories/:id` (`ADMIN`).
+- Admin tidak dapat menurunkan role dirinya sendiri dan sistem menolak penurunan role admin terakhir (`400 Bad Request`).
+
+Contoh response `GET /api/admin/stats`:
+```json
+{
+  "users": {
+    "total": 3,
+    "admins": 1
+  },
+  "items": {
+    "total": 5,
+    "open": 5,
+    "claimed": 0,
+    "lost": 2,
+    "found": 3
+  },
+  "claims": {
+    "total": 0,
+    "pending": 0,
+    "approved": 0,
+    "rejected": 0
+  }
+}
+```
+
+#### Ringkasan Role Akses per Endpoint
+
+| Endpoint Group | Publik | `USER` | `ADMIN` |
+|---|---|---|---|
+| `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login` | Ya | Ya | Ya |
+| `GET /api/categories`, `GET /api/items`, `GET /api/items/:id` | Ya | Ya | Ya |
+| `GET /api/auth/me`, `GET/PATCH /api/users/me`, `GET/POST /api/items`, `POST /api/items/:id/claims`, `GET /api/claims/me`, `GET /api/claims/incoming` | Tidak | Ya | Ya |
+| `PATCH/DELETE /api/items/:id`, `GET /api/items/:id/claims`, `PATCH /api/claims/:id/approve\|reject` | Tidak | Pemilik/Pelapor | Ya |
+| `POST/PATCH/DELETE /api/categories*`, `GET/PATCH /api/admin/*` | Tidak | Tidak (`403`) | Ya |
 
 ---
 

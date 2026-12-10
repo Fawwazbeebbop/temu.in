@@ -4,6 +4,7 @@ import { AuthCard } from '../components/AuthCard';
 import { FieldError } from '../components/FieldError';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
+import { resolvePostLoginPath } from '../utils/auth';
 import { validateEmail, validateRequired } from '../utils/validation';
 import styles from '../styles/AuthPage.module.css';
 
@@ -23,10 +24,6 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const from =
-    (location.state as { from?: { pathname?: string } } | null)?.from
-      ?.pathname || '/';
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const nextErrors: LoginErrors = {
@@ -43,8 +40,12 @@ export function LoginPage() {
     setError(null);
     setIsSubmitting(true);
     try {
-      await login({ email: email.trim(), password });
-      navigate(from, { replace: true });
+      const loggedInUser = await login({ email: email.trim(), password });
+      const targetPath = resolvePostLoginPath(
+        loggedInUser.role,
+        location.state,
+      );
+      navigate(targetPath, { replace: true });
     } catch {
       const msg = 'Email atau password salah.';
       setError(msg);
