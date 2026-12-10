@@ -4,6 +4,7 @@ export const NAV_ITEMS = [
   { to: '/my-reports', label: 'Laporan Saya' },
   { to: '/claims', label: 'Klaim' },
   { to: '/profile', label: 'Profil' },
+  { to: '/about', label: 'About Us' },
 ] as const;
 
 export type NavPath = (typeof NAV_ITEMS)[number]['to'];
@@ -59,6 +60,9 @@ export function resolveActiveNavPath(
   }
   if (pathname === '/profile' || pathname.startsWith('/profile/')) {
     return '/profile';
+  }
+  if (pathname === '/about' || pathname.startsWith('/about/')) {
+    return '/about';
   }
   if (pathname === '/items/new') {
     return fromNav;

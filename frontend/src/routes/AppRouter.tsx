@@ -8,6 +8,7 @@ import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
 import { AdminItemsPage } from '../pages/admin/AdminItemsPage';
 import { AdminProfilePage } from '../pages/admin/AdminProfilePage';
 import { AdminUsersPage } from '../pages/admin/AdminUsersPage';
+import { AboutUsPage } from '../pages/AboutUsPage';
 import { ClaimsPage } from '../pages/ClaimsPage';
 import { CreateItemPage } from '../pages/CreateItemPage';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -32,6 +33,7 @@ export function AppRouter() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/items" element={<ItemsListPage />} />
           <Route path="/items/:id" element={<ItemDetailPage />} />
+          <Route path="/about" element={<AboutUsPage />} />
 
           {/* Route Khusus Guest (belum login) */}
           <Route element={<GuestRoute />}>
