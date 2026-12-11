@@ -6,6 +6,10 @@ import { ImagePlaceholder } from '../components/ImagePlaceholder';
 import { Skeleton } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { useModal } from '../context/ModalContext';
+import {
+  findDemoItemById,
+  isNetworkUnavailableError,
+} from '../data/demoCatalog';
 import type { Item } from '../types';
 import { formatEventDate } from '../utils/date';
 import { readFromNav, readReturnTo } from '../utils/navigation';
@@ -81,8 +85,15 @@ export function ItemDetailPage() {
           setItem(data);
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!cancelled) {
+          if (isNetworkUnavailableError(err)) {
+            const fallbackItem = findDemoItemById(id);
+            if (fallbackItem) {
+              setItem(fallbackItem);
+              return;
+            }
+          }
           setHasError(true);
           setItem(null);
           showError({

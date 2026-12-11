@@ -2,6 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { getCategories } from '../api/categories';
 import { getItems } from '../api/items';
 import { useModal } from '../context/ModalContext';
+import {
+  DEMO_CATEGORIES,
+  filterDemoItems,
+  isNetworkUnavailableError,
+} from '../data/demoCatalog';
 import type { Category, Item, ItemType } from '../types';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -35,8 +40,10 @@ export function useItemCatalog(limit: number) {
       .then((data) => {
         if (!cancelled) setCategories(data);
       })
-      .catch(() => {
-        if (!cancelled) setCategories([]);
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setCategories(isNetworkUnavailableError(err) ? DEMO_CATEGORIES : []);
+        }
       });
     return () => {
       cancelled = true;
@@ -60,8 +67,19 @@ export function useItemCatalog(limit: number) {
           setItems(res.data);
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!cancelled) {
+          if (isNetworkUnavailableError(err)) {
+            setItems(
+              filterDemoItems({
+                q: debouncedQ,
+                type,
+                categoryId,
+                limit,
+              }),
+            );
+            return;
+          }
           setHasError(true);
           setItems([]);
           showError({
