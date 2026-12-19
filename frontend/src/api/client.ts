@@ -1,7 +1,8 @@
 import axios from 'axios';
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+import { API_BASE_URL } from '../config/env';
+
+export { API_BASE_URL };
 
 export const TOKEN_STORAGE_KEY = 'temuin_access_token';
 
